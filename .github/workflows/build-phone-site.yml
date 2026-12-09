@@ -52,11 +52,25 @@ jobs:
           SOURCE_REPOSITORY: ${{ inputs.source_repository }}
           SOURCE_COMMIT: ${{ inputs.source_commit }}
         run: |
-          mkdir source
+          mkdir repo
           curl --fail --location --silent --show-error \
             "https://github.com/${SOURCE_OWNER}/${SOURCE_REPOSITORY}/archive/${SOURCE_COMMIT}.tar.gz" \
             --output source.tar.gz
-          tar -xzf source.tar.gz --strip-components=1 -C source
+          tar -xzf source.tar.gz --strip-components=1 -C repo
+          # The Expo app is usually at the top of the repository; some students keep it in one folder
+          # (flowchart-app/), so use the only folder up to two levels down with both package.json and app.json.
+          if [ -f repo/package.json ]; then
+            app=repo
+          else
+            mapfile -t found < <(find repo -mindepth 2 -maxdepth 3 -name app.json -not -path '*/node_modules/*' -printf '%h\n' | while read -r d; do [ -f "$d/package.json" ] && echo "$d"; done)
+            if [ "${#found[@]}" -ne 1 ]; then
+              echo "::error::No package.json at the top of the repository, and ${#found[@]} folders with an Expo app (package.json and app.json): ${found[*]}"
+              exit 1
+            fi
+            app="${found[0]}"
+            echo "Building the Expo app in ${app#repo/}"
+          fi
+          mv "$app" source
 
       - uses: actions/setup-node@v4
         with:
